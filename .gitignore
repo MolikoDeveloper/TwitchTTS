@@ -1,0 +1,41 @@
+# Node / Bun
+node_modules/
+out/
+dist/
+*.tgz
+coverage/
+*.lcov
+bun.lockb
+
+# Logs
+logs/
+*.log
+report.*.*.*.*.json
+
+# Env files (keep secrets local)
+.env
+.env.local
+.env.*.local
+
+# TypeScript / JS caches
+.eslintcache
+.cache/
+*.tsbuildinfo
+
+# Python
+python/.venv/
+python/**/__pycache__/
+python/**/*.py[cod]
+.python-version
+
+# Model artifacts and generated audio
+python/models/
+python/voices/
+temp/
+python/output/
+python/**/*.wav
+
+# OS / IDE
+.idea/
+.vscode/
+.DS_Store

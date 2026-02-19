@@ -2,7 +2,7 @@
 
 Twitch chat command `!sp <texto>` -> Bun queue -> Python worker -> WAV -> WebSocket -> frontend/OBS playback queue.
 
-## Quick Start
+## Quick Start (Bun + Python venv)
 
 1. Install deps
 
@@ -10,6 +10,14 @@ Twitch chat command `!sp <texto>` -> Bun queue -> Python worker -> WAV -> WebSoc
 bun install
 bun run py:setup
 ```
+
+On Windows, make sure:
+
+- You have Python 3.11+ installed and on PATH (the setup scripts will pick it or the one in `PYTHON_BIN`).
+- SoX is installed and on PATH (needed for audio):  
+  - Chocolatey: `choco install sox.portable`  
+  - Scoop: `scoop install sox`  
+  - Manual: download SoX for Windows (14.4.2), unzip, add the folder to `PATH`.
 
 2. Download model (example)
 

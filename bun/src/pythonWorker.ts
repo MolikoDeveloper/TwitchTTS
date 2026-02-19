@@ -23,11 +23,14 @@ function resolveDefaultPythonPath(): string {
     process.env.PYTHON_BIN,
     "python/.venv/bin/python",
     "python/.venv/bin/python3",
+    "python/.venv/Scripts/python.exe",
+    "python/.venv/Scripts/python",
     "python3",
+    "python",
   ].filter(Boolean) as string[];
 
   for (const candidate of candidates) {
-    if (candidate === "python3") {
+    if (candidate === "python3" || candidate === "python") {
       return candidate;
     }
 
@@ -156,15 +159,16 @@ export class PythonWorker {
     this.ready = false;
     this.createReadyPromise();
     const venvPath = process.env.PYTHON_VENV_PATH ?? "python/.venv";
-    const venvBin = `${venvPath}/bin`;
+    const venvBin = process.platform === "win32" ? `${venvPath}/Scripts` : `${venvPath}/bin`;
     const currentPath = process.env.PATH ?? "";
+    const pathSep = process.platform === "win32" ? ";" : ":";
 
     const proc = spawn(this.pythonPath, [this.workerScriptPath], {
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...process.env,
         VIRTUAL_ENV: venvPath,
-        PATH: `${venvBin}:${currentPath}`,
+        PATH: `${venvBin}${pathSep}${currentPath}`,
       },
     });
 

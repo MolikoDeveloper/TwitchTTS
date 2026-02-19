@@ -7,16 +7,16 @@
     "dev": "bun --watch bun/src/server.ts",
     "start": "bun run bun/src/server.ts",
     "typecheck": "tsc --noEmit",
-    "py:venv": "([ -x /opt/homebrew/bin/python3.11 ] && /opt/homebrew/bin/python3.11 -m venv python/.venv) || python3 -m venv python/.venv",
-    "py:install:hf": "python/.venv/bin/python -m pip install -U \"huggingface_hub[cli]\"",
-    "py:install:req": "python/.venv/bin/python -m pip install -r python/requirements.txt",
+    "py:venv": "bun scripts/py-venv.mjs",
+    "py:install:hf": "bun scripts/venv-python.mjs -m pip install -U \"huggingface_hub[cli]==0.36.2\"",
+    "py:install:req": "bun scripts/venv-python.mjs -m pip install -r python/requirements.txt",
     "py:setup": "bun run py:venv && bun run py:install:hf && bun run py:install:req",
-    "hg:qwen_tts_0.6_base": "python/.venv/bin/hf download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir ./python/models/Qwen3-TTS-12Hz-0.6B-Base",
-    "hg:qwen_tts_0.6_customvoice": "python/.venv/bin/hf download Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice --local-dir ./python/models/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-    "hg:qwen_tts_1.7_base": "python/.venv/bin/hf download Qwen/Qwen3-TTS-12Hz-1.7B-Base --local-dir ./python/models/Qwen3-TTS-12Hz-1.7B-Base",
-    "hg:qwen_tts_1.7_customvoice": "python/.venv/bin/hf download Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --local-dir ./python/models/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-    "hg:qwen_tts_1.7_voicedesign": "python/.venv/bin/hf download Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --local-dir ./python/models/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
-    "hg:qwen_tts_tokenizer_12hz": "python/.venv/bin/hf download Qwen/Qwen3-TTS-Tokenizer-12Hz --local-dir ./python/models/Qwen3-TTS-Tokenizer-12Hz"
+    "hg:qwen_tts_0.6_base": "bun scripts/venv-python.mjs -m huggingface_hub.commands.huggingface_cli download Qwen/Qwen3-TTS-12Hz-0.6B-Base --local-dir ./python/models/Qwen3-TTS-12Hz-0.6B-Base",
+    "hg:qwen_tts_0.6_customvoice": "bun scripts/venv-python.mjs -m huggingface_hub.commands.huggingface_cli download Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice --local-dir ./python/models/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+    "hg:qwen_tts_1.7_base": "bun scripts/venv-python.mjs -m huggingface_hub.commands.huggingface_cli download Qwen/Qwen3-TTS-12Hz-1.7B-Base --local-dir ./python/models/Qwen3-TTS-12Hz-1.7B-Base",
+    "hg:qwen_tts_1.7_customvoice": "bun scripts/venv-python.mjs -m huggingface_hub.commands.huggingface_cli download Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --local-dir ./python/models/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+    "hg:qwen_tts_1.7_voicedesign": "bun scripts/venv-python.mjs -m huggingface_hub.commands.huggingface_cli download Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign --local-dir ./python/models/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+    "hg:qwen_tts_tokenizer_12hz": "bun scripts/venv-python.mjs -m huggingface_hub.commands.huggingface_cli download Qwen/Qwen3-TTS-Tokenizer-12Hz --local-dir ./python/models/Qwen3-TTS-Tokenizer-12Hz"
   },
   "devDependencies": {
     "@types/bun": "latest"

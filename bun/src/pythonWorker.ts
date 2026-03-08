@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
+import { logPythonLine, logger } from "./logger";
 
 interface PendingRequest {
   resolve: (audio: Uint8Array) => void;
@@ -43,6 +44,7 @@ function resolveDefaultPythonPath(): string {
 }
 
 export class PythonWorker {
+  private readonly log = logger("python-worker");
   private readonly pythonPath: string;
   private readonly workerScriptPath: string;
   private readonly timeoutMs: number;
@@ -109,7 +111,7 @@ export class PythonWorker {
           ? setTimeout(() => {
               this.rejectOldest(new Error(`TTS worker timeout after ${this.timeoutMs}ms`));
               this.restart().catch((error) => {
-                process.stderr.write(`[python-worker] restart failed: ${String(error)}\n`);
+                this.log.error(`restart failed: ${String(error)}`);
               });
             }, this.timeoutMs)
           : null;
@@ -183,7 +185,7 @@ export class PythonWorker {
     });
 
     proc.on("error", (error) => {
-      process.stderr.write(`[python-worker] process error: ${String(error)}\n`);
+      this.log.error(`process error: ${String(error)}`);
       this.failAllPending(error instanceof Error ? error : new Error(String(error)));
       if (this.rejectReady) {
         this.rejectReady(error instanceof Error ? error : new Error(String(error)));
@@ -202,7 +204,7 @@ export class PythonWorker {
       if (!this.stopped) {
         setTimeout(() => {
           this.start().catch((error) => {
-            process.stderr.write(`[python-worker] auto-restart failed: ${String(error)}\n`);
+            this.log.error(`auto-restart failed: ${String(error)}`);
           });
         }, 500);
       }
@@ -256,7 +258,7 @@ export class PythonWorker {
     while (lineEnd !== -1) {
       const line = this.stderrBuffer.slice(0, lineEnd);
       this.stderrBuffer = this.stderrBuffer.slice(lineEnd + 1);
-      process.stderr.write(`${line}\n`);
+      logPythonLine(line);
 
       if (line.includes("[tts-worker] model loaded")) {
         if (this.resolveReady) {

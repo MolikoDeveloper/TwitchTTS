@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TTS Test</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 16px;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+      }
+      .wrap {
+        max-width: 860px;
+        margin: 0 auto;
+        display: grid;
+        gap: 12px;
+      }
+      textarea,
+      input,
+      button {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        border-radius: 8px;
+        border: 1px solid #334155;
+        background: #111827;
+        color: #e2e8f0;
+        padding: 10px;
+      }
+      button {
+        cursor: pointer;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 200px;
+        gap: 12px;
+      }
+      pre {
+        margin: 0;
+        background: #111827;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 10px;
+        white-space: pre-wrap;
+      }
+      @media (max-width: 700px) {
+        .row {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <h1>TTS Test (sin Twitch)</h1>
+      <p>Envía texto directo al backend y escucha por WebSocket.</p>
+
+      <label>
+        Texto
+        <textarea id="text" rows="6" placeholder="Escribe aquí..."></textarea>
+      </label>
+
+      <div class="row">
+        <label>
+          Source
+          <input id="source" type="text" placeholder="test-ui" />
+        </label>
+        <button id="send" type="button">Enviar a TTS</button>
+      </div>
+
+      <pre id="status">Conectando...</pre>
+    </main>
+
+    <script src="/test.js" type="module"></script>
+  </body>
+</html>

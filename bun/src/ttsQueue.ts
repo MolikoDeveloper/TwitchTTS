@@ -1,3 +1,5 @@
+import { logger } from "./logger";
+
 export interface TTSJob {
   text: string;
   source?: string;
@@ -13,6 +15,7 @@ interface QueueOptions {
 }
 
 export class TTSQueue {
+  private readonly log = logger("tts-queue");
   private readonly maxSize: number;
   private readonly onAudio: (audio: Uint8Array, job: TTSJob) => Promise<void> | void;
   private readonly synthesize: (job: TTSJob) => Promise<Uint8Array>;
@@ -40,7 +43,7 @@ export class TTSQueue {
     this.queue.push(job);
     this.onStateChange?.("waiting", job, this.queue.length);
     this.process().catch((error) => {
-      process.stderr.write(`[tts-queue] process error: ${String(error)}\n`);
+      this.log.error(`process error: ${String(error)}`);
     });
 
     return true;
@@ -66,7 +69,7 @@ export class TTSQueue {
           await this.onAudio(audio, job);
           this.onStateChange?.("finished", job, this.queue.length);
         } catch (error) {
-          process.stderr.write(`[tts-queue] job failed: ${String(error)}\n`);
+          this.log.error(`job failed: ${String(error)}`);
           this.onStateChange?.("finished", job, this.queue.length);
         }
       }

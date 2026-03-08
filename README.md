@@ -49,6 +49,7 @@ Open:
 
 - `http://localhost:3000` (debug player UI)
 - `http://localhost:3000/obs` (audio-only for OBS)
+- `http://localhost:3000/test` (enviar texto de prueba sin Twitch)
 
 ## OBS URLs
 

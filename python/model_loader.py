@@ -19,6 +19,7 @@ class ModelLoader:
         self.language = os.getenv("TTS_LANGUAGE", "Spanish")
         self.auto_language = os.getenv("TTS_AUTO_LANGUAGE", "false").strip().lower() == "true"
         self.max_text_chars = int(os.getenv("TTS_MAX_TEXT_CHARS", "500"))
+        self.max_new_tokens = int(os.getenv("TTS_MAX_NEW_TOKENS", "1024"))
         self.clear_cache = os.getenv("TTS_CLEAR_CACHE", "true").strip().lower() == "true"
         self.do_sample = os.getenv("TTS_DO_SAMPLE", "false").strip().lower() == "true"
         self.non_streaming_mode = os.getenv("TTS_NON_STREAMING_MODE", "true").strip().lower() == "true"
@@ -75,15 +76,24 @@ class ModelLoader:
         if ref_audio and ref_text:
             if self.torch is None:
                 raise RuntimeError("Torch runtime not available")
+
+            generate_kwargs = {
+                "text": cleaned_text,
+                "language": language,
+                "ref_audio": ref_audio,
+                "ref_text": ref_text,
+                "non_streaming_mode": self.non_streaming_mode,
+                "do_sample": self.do_sample,
+                "subtalker_dosample": self.do_sample,
+                "max_new_tokens": self.max_new_tokens,
+            }
+            if not self.do_sample:
+                # Avoid warnings/instability from inherited generation_config sampling params.
+                generate_kwargs["temperature"] = 1.0
+                generate_kwargs["subtalker_temperature"] = 1.0
+
             with self.torch.inference_mode():
-                wavs, sr = self.model.generate_voice_clone(
-                    text=cleaned_text,
-                    language=language,
-                    ref_audio=ref_audio,
-                    ref_text=ref_text,
-                    non_streaming_mode=self.non_streaming_mode,
-                    do_sample=self.do_sample,
-                )
+                wavs, sr = self.model.generate_voice_clone(**generate_kwargs)
         else:
             raise RuntimeError(
                 "Qwen Base model requires voice clone reference. "

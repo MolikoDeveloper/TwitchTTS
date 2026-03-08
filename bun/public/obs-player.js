@@ -3,6 +3,7 @@ let playing = false;
 
 const protocol = window.location.protocol === "https:" ? "wss" : "ws";
 const params = new URLSearchParams(window.location.search);
+const AUDIO_GAP_MS = Math.max(0, Number(params.get("gapMs") ?? 600));
 const voice = params.get("voice");
 const stream = params.get("stream");
 const wsParams = new URLSearchParams();
@@ -56,12 +57,14 @@ async function playNext() {
   audio.onended = async () => {
     URL.revokeObjectURL(nextUrl);
     playing = false;
+    await waitGap();
     await playNext();
   };
 
   audio.onerror = async () => {
     URL.revokeObjectURL(nextUrl);
     playing = false;
+    await waitGap();
     await playNext();
   };
 
@@ -71,4 +74,11 @@ async function playNext() {
     URL.revokeObjectURL(nextUrl);
     playing = false;
   }
+}
+
+async function waitGap() {
+  if (AUDIO_GAP_MS <= 0) {
+    return;
+  }
+  await new Promise((resolve) => setTimeout(resolve, AUDIO_GAP_MS));
 }

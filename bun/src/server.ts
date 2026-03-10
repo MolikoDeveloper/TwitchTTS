@@ -1,4 +1,12 @@
-import { AudioBroadcaster, WS_TOPIC, voiceTopic } from "./websocket";
+import {
+  AudioBroadcaster,
+  encodeStreamChunkPacket,
+  encodeStreamEndPacket,
+  pcm16ToWavChunk,
+  streamTopic,
+  WS_TOPIC,
+  voiceTopic,
+} from "./websocket";
 import { logger } from "./logger";
 import { PythonWorker } from "./pythonWorker";
 import { TTSQueue } from "./ttsQueue";
@@ -8,6 +16,8 @@ const PORT = Number(process.env.PORT ?? 3000);
 const QUEUE_MAX_SIZE = Number(process.env.TTS_QUEUE_MAX ?? 20);
 const CURRENT_VOICE = (process.env.TTS_REF_AUDIO ?? "default").trim().toLowerCase();
 const CURRENT_VOICE_TOPIC = voiceTopic(CURRENT_VOICE);
+const STREAM_SAMPLE_RATE = Number(process.env.TTS_SAMPLE_RATE ?? 24000);
+const LOG_STREAM_CHUNKS = (process.env.TTS_LOG_STREAM_CHUNKS ?? "false").trim().toLowerCase() === "true";
 const logServer = logger("server");
 const logWs = logger("ws");
 const logTts = logger("tts");
@@ -34,8 +44,8 @@ const server = Bun.serve<WSClientData>({
     if (url.pathname === "/ws") {
       const requestedVoice = url.searchParams.get("voice")?.trim().toLowerCase();
       const baseTopic = requestedVoice ? voiceTopic(requestedVoice) : WS_TOPIC;
-      // Stream chunk mode is disabled; always use full-audio topic.
-      const topic = baseTopic;
+      const wantsStream = isTruthyParam(url.searchParams.get("stream"));
+      const topic = wantsStream ? streamTopic(baseTopic) : baseTopic;
       const upgraded = server.upgrade(req, { data: { topic } });
       if (upgraded) {
         return undefined;
@@ -131,7 +141,38 @@ const broadcaster = new AudioBroadcaster(server);
 
 const ttsQueue = new TTSQueue({
   maxSize: QUEUE_MAX_SIZE,
-  synthesize: async (job) => pythonWorker.synthesize(job.text, { username: job.source }),
+  synthesize: async (job) => {
+    let streamChunkCount = 0;
+    let streamPcmBytes = 0;
+    const startedAt = performance.now();
+    return pythonWorker.synthesize(job.text, {
+      username: job.source,
+      onChunk: (pcmChunk) => {
+        streamChunkCount += 1;
+        streamPcmBytes += pcmChunk.length;
+        const chunkWav = pcm16ToWavChunk(pcmChunk, STREAM_SAMPLE_RATE);
+        const packet = encodeStreamChunkPacket(chunkWav);
+        broadcaster.broadcast(packet, streamTopic(WS_TOPIC));
+        broadcaster.broadcast(packet, streamTopic(CURRENT_VOICE_TOPIC));
+        if (LOG_STREAM_CHUNKS) {
+          logWs.debug(
+            `stream chunk=${streamChunkCount} pcm_bytes=${pcmChunk.length} total_pcm=${streamPcmBytes}`,
+          );
+        }
+      },
+      onEnd: () => {
+        const packet = encodeStreamEndPacket();
+        broadcaster.broadcast(packet, streamTopic(WS_TOPIC));
+        broadcaster.broadcast(packet, streamTopic(CURRENT_VOICE_TOPIC));
+        if (LOG_STREAM_CHUNKS) {
+          const elapsedMs = performance.now() - startedAt;
+          logWs.info(
+            `stream end chunks=${streamChunkCount} total_pcm=${streamPcmBytes} elapsed_ms=${elapsedMs.toFixed(0)}`,
+          );
+        }
+      },
+    });
+  },
   onAudio: async (audio) => {
     const recipientsAll = broadcaster.broadcast(audio, WS_TOPIC);
     const recipientsVoice = broadcaster.broadcast(audio, CURRENT_VOICE_TOPIC);

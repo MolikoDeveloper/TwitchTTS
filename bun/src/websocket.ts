@@ -1,5 +1,6 @@
 export const WS_TOPIC = "tts-audio";
 export const WS_PACKET_STREAM_CHUNK = 2;
+export const WS_PACKET_STREAM_END = 3;
 export function voiceTopic(voice: string): string {
   return `${WS_TOPIC}:${voice.toLowerCase()}`;
 }
@@ -22,17 +23,29 @@ export function encodeStreamChunkPacket(chunkWav: Uint8Array): Uint8Array {
   return packet;
 }
 
+export function encodeStreamEndPacket(): Uint8Array {
+  return Uint8Array.of(WS_PACKET_STREAM_END);
+}
+
+export function pcm16ToWavChunk(
+  pcmBytes: Uint8Array,
+  sampleRate: number,
+  channels: number = 1,
+  bitsPerSample: number = 16,
+): Uint8Array {
+  const header = createPcmWavHeader(pcmBytes.length, sampleRate, channels, bitsPerSample);
+  const chunk = new Uint8Array(header.length + pcmBytes.length);
+  chunk.set(header, 0);
+  chunk.set(pcmBytes, header.length);
+  return chunk;
+}
+
 function readU16LE(bytes: Uint8Array, offset: number): number {
-  return bytes[offset] | (bytes[offset + 1] << 8);
+  return new DataView(bytes.buffer, bytes.byteOffset + offset, 2).getUint16(0, true);
 }
 
 function readU32LE(bytes: Uint8Array, offset: number): number {
-  return (
-    bytes[offset] |
-    (bytes[offset + 1] << 8) |
-    (bytes[offset + 2] << 16) |
-    (bytes[offset + 3] << 24)
-  ) >>> 0;
+  return new DataView(bytes.buffer, bytes.byteOffset + offset, 4).getUint32(0, true);
 }
 
 function writeU16LE(view: DataView, offset: number, value: number): void {

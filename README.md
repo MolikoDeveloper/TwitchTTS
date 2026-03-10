@@ -1,6 +1,6 @@
 # TTS Streaming (Bun + Python Worker + Qwen3-TTS)
 
-Twitch chat command `!sp <texto>` -> Bun queue -> Python worker -> WAV -> WebSocket -> frontend/OBS playback queue.
+Twitch chat command `!sp <texto>` -> Bun queue -> Python worker (streaming PCM) -> WebSocket -> frontend/OBS playback queue.
 
 ## Quick Start (Bun + Python venv)
 
@@ -120,16 +120,26 @@ Queue/timeout:
 
 Streaming/WebSocket:
 
-- `WS_STREAM_CHUNK_MS` (default `800`)
+- `TTS_SAMPLE_RATE` (default `24000`)
 
 Performance/stability:
 
-- `TTS_DTYPE` (`auto|bfloat16|float16|float32`)
-- `TTS_MAX_TEXT_CHARS` (default `500`)
-- `TTS_CLEAR_CACHE` (default `true`)
+- `TTS_DTYPE` (`auto|bfloat16|float16|float32`, default `float32`)
+- `TTS_MAX_TEXT_CHARS` (default `500`, per-segment max when sentence chunking is enabled)
+- `TTS_MAX_TOTAL_TEXT_CHARS` (default `4000`, hard safety cap)
+- `TTS_SENTENCE_CHUNKING` (default `true`)
+- `TTS_MAX_NEW_TOKENS` (default `512`)
+- `TTS_CLEAR_CACHE` (default `false`)
+- `TTS_CLEAR_CACHE_EVERY` (default `0`, disabled)
 - `TTS_DO_SAMPLE` (default `false`)
-- `TTS_NON_STREAMING_MODE` (default `true`)
+- `TTS_NON_STREAMING_MODE` (default `false`)
 - `TTS_MPS_SAFE_DTYPE` (default `true`)
+- `TTS_WARMUP` (default `false`)
+- `TTS_WARMUP_TEXT` (default `hola`)
+- `TTS_LOG_CHUNKS` (default `true`)
+- `TTS_LOG_CHUNK_EVERY` (default `1`)
+- `TTS_LOG_STREAM_CHUNKS` (default `false`)
+- `PYTORCH_ENABLE_MPS_FALLBACK` (default `1`)
 
 Paths:
 
@@ -153,12 +163,15 @@ Paths:
 Stable baseline:
 
 ```env
+PYTORCH_ENABLE_MPS_FALLBACK=1
 TTS_DTYPE=float32
 TTS_DO_SAMPLE=false
-TTS_NON_STREAMING_MODE=true
+TTS_NON_STREAMING_MODE=false
+TTS_MAX_NEW_TOKENS=512
 TTS_MPS_SAFE_DTYPE=true
 TTS_MAX_TEXT_CHARS=300
-TTS_CLEAR_CACHE=true
+TTS_CLEAR_CACHE=false
+TTS_WARMUP=false
 ```
 
 If RAM is still high, reduce `TTS_MAX_TEXT_CHARS` further.

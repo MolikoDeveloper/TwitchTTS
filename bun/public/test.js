@@ -3,15 +3,19 @@ const sourceEl = document.getElementById("source");
 const sendBtn = document.getElementById("send");
 const statusEl = document.getElementById("status");
 
+const params = new URLSearchParams(window.location.search);
+const stream = params.get("stream");
+const streamEnabled = stream === "1" || stream === "true" || stream === "yes" || stream === "on";
 const queue = [];
-const MAX_QUEUE = 8;
-const AUDIO_GAP_MS = Math.max(0, Number(new URLSearchParams(window.location.search).get("gapMs") ?? 600));
+const MAX_QUEUE = streamEnabled ? 0 : 8;
+const AUDIO_GAP_MS = Math.max(0, Number(params.get("gapMs") ?? (streamEnabled ? 0 : 600)));
 let playing = false;
 let received = 0;
 let played = 0;
 
 const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-const ws = new WebSocket(`${protocol}://${window.location.host}/ws`);
+const wsPath = streamEnabled ? `/ws?stream=${encodeURIComponent(stream ?? "1")}` : "/ws";
+const ws = new WebSocket(`${protocol}://${window.location.host}${wsPath}`);
 ws.binaryType = "arraybuffer";
 
 ws.addEventListener("open", () => {
@@ -34,6 +38,8 @@ ws.addEventListener("message", async (event) => {
 
   if (bytes.length > 1 && bytes[0] === 2) {
     bytes = bytes.subarray(1);
+  } else if (bytes.length === 1 && bytes[0] === 3) {
+    return;
   }
   if (bytes.length < 44) {
     return;
@@ -77,7 +83,7 @@ sendBtn.addEventListener("click", async () => {
 });
 
 function pushUrl(url) {
-  if (queue.length >= MAX_QUEUE) {
+  if (MAX_QUEUE > 0 && queue.length >= MAX_QUEUE) {
     const dropped = queue.shift();
     if (dropped) {
       URL.revokeObjectURL(dropped);

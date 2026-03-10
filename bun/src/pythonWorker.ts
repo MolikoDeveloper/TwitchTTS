@@ -6,6 +6,9 @@ interface PendingRequest {
   resolve: (audio: Uint8Array) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout> | null;
+  pcmChunks: Buffer[];
+  onChunk?: (pcmChunk: Uint8Array) => Promise<void> | void;
+  onEnd?: () => Promise<void> | void;
 }
 
 export interface PythonWorkerOptions {
@@ -17,6 +20,8 @@ export interface PythonWorkerOptions {
 
 interface SynthesizeMeta {
   username?: string;
+  onChunk?: (pcmChunk: Uint8Array) => Promise<void> | void;
+  onEnd?: () => Promise<void> | void;
 }
 
 function resolveDefaultPythonPath(): string {
@@ -49,6 +54,7 @@ export class PythonWorker {
   private readonly workerScriptPath: string;
   private readonly timeoutMs: number;
   private readonly startupTimeoutMs: number;
+  private readonly sampleRate: number;
 
   private process: ChildProcessWithoutNullStreams | null = null;
   private stdoutBuffer = Buffer.alloc(0);
@@ -66,6 +72,7 @@ export class PythonWorker {
     this.workerScriptPath = options.workerScriptPath ?? process.env.TTS_WORKER_PATH ?? "python/tts_worker.py";
     this.timeoutMs = options.timeoutMs ?? Number(process.env.TTS_TIMEOUT_MS ?? 15000);
     this.startupTimeoutMs = options.startupTimeoutMs ?? Number(process.env.TTS_STARTUP_TIMEOUT_MS ?? 180000);
+    this.sampleRate = Number(process.env.TTS_SAMPLE_RATE ?? 24000);
   }
 
   async start(): Promise<void> {
@@ -106,17 +113,16 @@ export class PythonWorker {
     length.writeUInt32LE(payload.length, 0);
 
     return new Promise<Uint8Array>((resolve, reject) => {
-      const timer =
-        this.timeoutMs > 0
-          ? setTimeout(() => {
-              this.rejectOldest(new Error(`TTS worker timeout after ${this.timeoutMs}ms`));
-              this.restart().catch((error) => {
-                this.log.error(`restart failed: ${String(error)}`);
-              });
-            }, this.timeoutMs)
-          : null;
-
-      this.pending.push({ resolve, reject, timer });
+      const request: PendingRequest = {
+        resolve,
+        reject,
+        timer: null,
+        pcmChunks: [],
+        onChunk: meta.onChunk,
+        onEnd: meta.onEnd,
+      };
+      this.armTimeout(request);
+      this.pending.push(request);
       this.process!.stdin.write(length);
       this.process!.stdin.write(payload);
     });
@@ -171,6 +177,7 @@ export class PythonWorker {
         ...process.env,
         VIRTUAL_ENV: venvPath,
         PATH: `${venvBin}${pathSep}${currentPath}`,
+        PYTORCH_ENABLE_MPS_FALLBACK: process.env.PYTORCH_ENABLE_MPS_FALLBACK ?? "1",
       },
     });
 
@@ -260,7 +267,7 @@ export class PythonWorker {
       this.stderrBuffer = this.stderrBuffer.slice(lineEnd + 1);
       logPythonLine(line);
 
-      if (line.includes("[tts-worker] model loaded")) {
+      if (line.includes("[tts-worker] ready")) {
         if (this.resolveReady) {
           this.resolveReady();
           this.resetReadyPromise();
@@ -275,33 +282,98 @@ export class PythonWorker {
     this.stdoutBuffer = Buffer.concat([this.stdoutBuffer, chunk]);
 
     while (this.stdoutBuffer.length >= 4) {
-      const audioLength = this.stdoutBuffer.readUInt32LE(0);
-      const packetSize = 4 + audioLength;
+      const chunkLength = this.stdoutBuffer.readUInt32LE(0);
+      const packetSize = 4 + chunkLength;
       if (this.stdoutBuffer.length < packetSize) {
         return;
       }
 
-      const audio = this.stdoutBuffer.subarray(4, packetSize);
+      const payload = this.stdoutBuffer.subarray(4, packetSize);
       this.stdoutBuffer = this.stdoutBuffer.subarray(packetSize);
 
-      const request = this.pending.shift();
+      const request = this.pending[0];
       if (!request) {
         continue;
       }
 
-      if (request.timer) {
-        clearTimeout(request.timer);
-      }
-      if (audioLength === 0) {
-        request.reject(
-          new Error(
-            "TTS worker returned empty audio. Check python stderr (model/ref config).",
-          ),
-        );
+      this.armTimeout(request);
+
+      if (chunkLength === 0) {
+        this.pending.shift();
+        this.clearTimer(request);
+        if (request.onEnd) {
+          Promise.resolve(request.onEnd()).catch((error) => {
+            this.log.error(`end callback failed: ${String(error)}`);
+          });
+        }
+
+        if (request.pcmChunks.length === 0) {
+          request.reject(
+            new Error(
+              "TTS worker returned empty audio. Check python stderr (model/ref config).",
+            ),
+          );
+          continue;
+        }
+
+        const wavAudio = this.pcm16ToWav(Buffer.concat(request.pcmChunks));
+        request.resolve(new Uint8Array(wavAudio));
         continue;
       }
-      request.resolve(new Uint8Array(audio));
+
+      const copied = Buffer.from(payload);
+      request.pcmChunks.push(copied);
+      if (request.onChunk) {
+        Promise.resolve(request.onChunk(new Uint8Array(copied))).catch((error) => {
+          this.log.error(`chunk callback failed: ${String(error)}`);
+        });
+      }
     }
+  }
+
+  private armTimeout(request: PendingRequest): void {
+    if (this.timeoutMs <= 0) {
+      return;
+    }
+    if (request.timer) {
+      clearTimeout(request.timer);
+    }
+    request.timer = setTimeout(() => {
+      this.rejectOldest(new Error(`TTS worker timeout after ${this.timeoutMs}ms`));
+      this.restart().catch((error) => {
+        this.log.error(`restart failed: ${String(error)}`);
+      });
+    }, this.timeoutMs);
+  }
+
+  private clearTimer(request: PendingRequest): void {
+    if (!request.timer) {
+      return;
+    }
+    clearTimeout(request.timer);
+    request.timer = null;
+  }
+
+  private pcm16ToWav(pcmBytes: Buffer): Buffer {
+    const bitsPerSample = 16;
+    const channels = 1;
+    const byteRate = this.sampleRate * channels * (bitsPerSample / 8);
+    const blockAlign = channels * (bitsPerSample / 8);
+    const header = Buffer.allocUnsafe(44);
+    header.write("RIFF", 0, "ascii");
+    header.writeUInt32LE(36 + pcmBytes.length, 4);
+    header.write("WAVE", 8, "ascii");
+    header.write("fmt ", 12, "ascii");
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20);
+    header.writeUInt16LE(channels, 22);
+    header.writeUInt32LE(this.sampleRate, 24);
+    header.writeUInt32LE(byteRate, 28);
+    header.writeUInt16LE(blockAlign, 32);
+    header.writeUInt16LE(bitsPerSample, 34);
+    header.write("data", 36, "ascii");
+    header.writeUInt32LE(pcmBytes.length, 40);
+    return Buffer.concat([header, pcmBytes]);
   }
 
   private rejectOldest(error: Error): void {
@@ -309,9 +381,7 @@ export class PythonWorker {
     if (!request) {
       return;
     }
-    if (request.timer) {
-      clearTimeout(request.timer);
-    }
+    this.clearTimer(request);
     request.reject(error);
   }
 
@@ -321,9 +391,7 @@ export class PythonWorker {
       if (!request) {
         continue;
       }
-      if (request.timer) {
-        clearTimeout(request.timer);
-      }
+      this.clearTimer(request);
       request.reject(error);
     }
   }
